@@ -64,6 +64,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha,scope=client
           cache-to: type=gha,scope=client,mode=max
+          # Runs apk upgrade in the final stage on every build
+          no-cache-filters: runtime
           push: true
           labels: ${{ steps.docker-meta.outputs.labels }}
           tags: |
@@ -78,6 +80,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha,scope=server
           cache-to: type=gha,scope=server,mode=max
+          # Runs apk upgrade in the final stage on every build
+          no-cache-filters: runtime
           push: true
           labels: ${{ steps.docker-meta.outputs.labels }}
           tags: |
