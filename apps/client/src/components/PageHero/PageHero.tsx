@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { useSelector } from "react-redux";
 
 import {
@@ -75,24 +75,30 @@ export default function PageHero({
   const smallest = images?.length ? images[images.length - 1]?.url : undefined;
   useApplyTint(useCoverColor(name === undefined ? undefined : smallest));
 
+  // E.g. a profile picture on Facebook's servers, which the page may not load
+  const [failedImage, setFailedImage] = useState<string>();
+  const hasImage = smallest !== undefined && smallest !== failedImage;
+
   const changeInterval = (newInterval: IntervalDetail) => {
     dispatch(setDataInterval(intervalDetailToRedux(newInterval)));
   };
 
   const coverClass = clsx(s.cover, round && s.round);
-  const cover = images?.length ? (
-    <IdealImage
-      images={images}
-      size={compact ? 56 : round ? 150 : 112}
-      className={s.image}
-      alt=""
-    />
-  ) : (
-    // The name's initial, like the account avatar
-    <div className={s.nocover} aria-hidden>
-      {nameText?.[0]?.toUpperCase()}
-    </div>
-  );
+  const cover =
+    images && hasImage ? (
+      <IdealImage
+        images={images}
+        size={compact ? 56 : round ? 150 : 112}
+        className={s.image}
+        alt=""
+        onError={() => setFailedImage(smallest)}
+      />
+    ) : (
+      // The name's initial, like the account avatar
+      <div className={s.nocover} aria-hidden>
+        {nameText?.[0]?.toUpperCase()}
+      </div>
+    );
 
   return (
     <>
