@@ -36,7 +36,10 @@ export const requestSource = new AsyncLocalStorage<string>();
 interface HttpClientRequestConfig {
   method: string;
   url: string;
+  // Sent as a JSON body
   data?: any;
+  // Sent as a form body instead, for secrets that must not be in the URL
+  form?: Record<string, string>;
   params?: Record<string, string>;
   headers?: Record<string, string>;
   priority?: RequestPriority;
@@ -181,7 +184,13 @@ export class QueuedHttpClient {
       const queueItem: QueueItem<T> = {
         config: {
           ...config,
-          headers: { ...this.headers, ...config.headers },
+          headers: {
+            ...this.headers,
+            ...(config.form && {
+              "Content-Type": "application/x-www-form-urlencoded",
+            }),
+            ...config.headers,
+          },
           url: config.url.startsWith("http")
             ? config.url
             : this.baseURL + config.url,
@@ -269,12 +278,12 @@ export class QueuedHttpClient {
       });
     }
 
+    const { data, form } = queueItem.config;
+    const jsonBody = data ? JSON.stringify(data) : undefined;
     const payload: RequestInit = {
       method: queueItem.config.method,
       headers: queueItem.config.headers,
-      body: queueItem.config.data
-        ? JSON.stringify(queueItem.config.data)
-        : undefined,
+      body: form ? new URLSearchParams(form).toString() : jsonBody,
       credentials: "include",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     };

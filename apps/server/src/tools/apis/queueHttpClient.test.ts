@@ -142,6 +142,35 @@ describe("requests", () => {
     });
   });
 
+  test("send a form as the body, not in the URL", async () => {
+    const { client, fetchMock, sent } = setup([json({})]);
+    await client.post("https://accounts.spotify.com/api/token", {
+      form: { client_secret: "s&cret=+/", code: "a b" },
+    });
+
+    expect(sent()).toStrictEqual(["https://accounts.spotify.com/api/token"]);
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect(
+      Object.fromEntries(new URLSearchParams(String(init.body))),
+    ).toStrictEqual({ client_secret: "s&cret=+/", code: "a b" });
+    expect(init.headers).toStrictEqual({
+      "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: "Bearer token",
+    });
+  });
+
+  test("send the form again when a short 429 is retried", async () => {
+    const { client, fetchMock } = setup([tooMany("1"), json({})]);
+    const request = client.post("/token", { form: { code: "abc" } });
+    await advance(1000);
+    await request;
+
+    expect(fetchMock.mock.calls.map(([, init]) => init?.body)).toStrictEqual([
+      "code=abc",
+      "code=abc",
+    ]);
+  });
+
   // Logins send a form body to a queue whose default is JSON
   test("use the most specific value of a header: request, then client, then queue", async () => {
     const { factory, fetchMock } = setup([json({}), json({})]);
