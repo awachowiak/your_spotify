@@ -30,7 +30,11 @@ RUN pnpm build
 
 # Only the node binary of the official image, without npm, yarn and corepack.
 # The Alpine version has to match the one that node image is built on.
-FROM alpine:3.24
+FROM alpine:3.24 AS runtime
+
+# Alpine fixes that are newer than the base image. A cached layer goes stale,
+# building with --no-cache-filter runtime runs it again.
+RUN apk upgrade --no-cache
 
 # /tmp/imports is created here so a volume mounted on it belongs to node
 RUN apk add --no-cache libatomic libstdc++ \

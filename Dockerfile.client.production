@@ -29,7 +29,12 @@ WORKDIR /app/apps/client
 RUN pnpm typecheck
 RUN pnpm build
 
-FROM nginx:1.30-alpine
+FROM nginx:1.30-alpine AS runtime
+
+# Alpine fixes that are newer than the base image. A cached layer goes stale,
+# building with --no-cache-filter runtime runs it again. nginx itself is pinned
+# by the base image and only updates with it.
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 
