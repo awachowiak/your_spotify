@@ -21,7 +21,10 @@ import { router as trackRouter } from "./routes/track";
 import { get } from "./tools/env";
 import { ErrorTypeToHTTPCode, YourSpotifyError } from "./tools/errors/error";
 import { logger, LogLevelAccepts } from "./tools/logger";
-import { measureRequestDuration } from "./tools/middleware";
+import {
+  measureRequestDuration,
+  rejectForeignWrites,
+} from "./tools/middleware";
 
 const app = express();
 const ALLOW_ALL_CORS =
@@ -94,6 +97,7 @@ if (LogLevelAccepts("info")) {
     }),
   );
 }
+app.use(rejectForeignWrites(corsValue));
 app.use(cookieParser());
 app.use("/static", express.static(path.join(import.meta.dirname, "public")));
 app.use(express.json());

@@ -32,6 +32,8 @@ All variables are set on the **server**, except `FRAME_ANCESTORS`, which belongs
 If your use case requires the backend to be used from multiple frontend origins, you can manually adjust the `CORS` variable.
 For example, a value of `origin1,origin2` will allow `origin1` and `origin2`.
 
+Requests that change data are refused (`403`, `ORIGIN_NOT_ALLOWED`) when the browser sends them from any other origin. Write each origin as the browser sends it, without spaces or a trailing slash, for example `https://stats.example.com`. Scripts that send no `Origin` header are not affected.
+
 ## Building the images yourself
 
 If you prefer not to use the published images, you can build them from this repository:

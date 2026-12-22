@@ -38,6 +38,11 @@ class NotAdminError extends YourSpotifyError {
   code = "NOT_ADMIN";
 }
 
+class OriginNotAllowedError extends YourSpotifyError {
+  type = "FORBIDDEN" as const;
+  code = "ORIGIN_NOT_ALLOWED";
+}
+
 export const validate = <
   Z extends z.ZodObject | z.ZodDiscriminatedUnion<any, any>,
 >(
@@ -91,6 +96,29 @@ export function storeSessionCookie(
     expires: new Date(exp * 1000),
   });
 }
+
+// SameSite and CORS leave a gap: another app on the same domain gets the
+// session cookie sent along, and a POST without a JSON body needs no
+// preflight. Only browsers send an origin, so scripts are not affected.
+// Without allowedOrigins every origin is allowed.
+export const isForeignWrite = (
+  method: string,
+  origin: string | undefined,
+  allowedOrigins: string[] | undefined,
+) =>
+  !["GET", "HEAD", "OPTIONS"].includes(method) &&
+  origin !== undefined &&
+  allowedOrigins !== undefined &&
+  !allowedOrigins.includes(origin);
+
+export const rejectForeignWrites =
+  (allowedOrigins: string[] | undefined) =>
+  (req: Request, _res: Response, next: NextFunction) => {
+    if (isForeignWrite(req.method, req.headers.origin, allowedOrigins)) {
+      throw new OriginNotAllowedError();
+    }
+    next();
+  };
 
 const baselogged = async (
   req: Request,
