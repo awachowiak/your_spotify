@@ -30,12 +30,14 @@ export default function Songs() {
   const { interval } = rawInterval;
 
   const [sort, setSort] = useTopSort();
-  const { items, hasMore, onNext, dataLength } = useInfiniteScroll(
-    interval,
-    (start, end, nb, offset) => api.getBestSongs(start, end, nb, offset, sort),
-    undefined,
-    sort,
-  );
+  const { items, hasMore, onNext, dataLength, listId, holdRef } =
+    useInfiniteScroll(
+      interval,
+      (start, end, nb, offset) =>
+        api.getBestSongs(start, end, nb, offset, sort),
+      undefined,
+      sort,
+    );
 
   const top = items[0];
 
@@ -49,7 +51,8 @@ export default function Songs() {
   const { anchor, selectedTracks, setAnchor, setSelectedTracks, uniqSongIds } =
     useSelectTracks({
       tracks: items.map((item) => item.track),
-      listKey: `${interval.start.getTime()}-${interval.end.getTime()}-${sort}`,
+      listKey: listId,
+      holdRef,
     });
 
   return (

@@ -9,6 +9,7 @@ import {
   selectIntervalDetail,
   selectUser,
 } from "../redux/modules/user/selector";
+import { isRefresh, keepIfEqual } from "../refresh";
 import { UnboxPromise } from "../types";
 import { useNavigate } from "./useNavigate";
 
@@ -32,6 +33,7 @@ export function useAPI<Fn extends (...ags: any[]) => Promise<{ data: D }>, D>(
   const [value, setValue] = useState<
     UnboxPromise<ReturnType<Fn>>["data"] | null
   >(null);
+  const lastArgs = useRef<unknown[]>([]);
   useEffect(() => {
     // A slower answer to older arguments must not replace a newer one
     let stale = false;
@@ -46,11 +48,18 @@ export function useAPI<Fn extends (...ags: any[]) => Promise<{ data: D }>, D>(
       const result = await call(...args);
       store(key, { exact, data: result.data, at });
       if (!stale) {
-        setValue(result.data);
+        setValue((prev) => keepIfEqual<typeof prev>(prev, result.data));
       }
     }
 
-    setValue((hit?.data ?? null) as typeof value);
+    const allArgs = [call, userKey, ...args];
+    const refreshes = isRefresh(lastArgs.current, allArgs);
+    lastArgs.current = allArgs;
+    if (hit || !refreshes) {
+      setValue((prev) =>
+        keepIfEqual<typeof prev>(prev, (hit?.data ?? null) as typeof value),
+      );
+    }
     if (!(hit?.exact === exact && Date.now() - hit.at < FRESH_MS)) {
       fetch().catch(console.error);
     }
@@ -83,7 +92,7 @@ export function useConditionalAPI<
       try {
         const result = await call(...args);
         if (!stale) {
-          setValue(result.data);
+          setValue((prev) => keepIfEqual<typeof prev>(prev, result.data));
         }
       } finally {
         if (!stale) {

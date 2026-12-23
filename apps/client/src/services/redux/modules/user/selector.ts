@@ -10,9 +10,20 @@ import {
 import { fromReduxIntervalDetail } from "./utils";
 
 const selectUserState = (state: RootState) => state.user;
-// Not part of the state on purpose: selectors using it hand out fresh preset
-// dates once those were recomputed, without anything being dispatched.
-const selectPresetDates = () => getPresetDates();
+// Presets end now, which is not part of the state. The dates are an argument of
+// the memoized selector, not one of its input selectors: with the same state it
+// returns its last result without running those, so the end would stand still.
+const withPresetDates = <T>(compute: (state: RootState["user"]) => T) => {
+  const select = createSelector(
+    [
+      (user: RootState["user"]) => user,
+      (_user: RootState["user"], dates: ReturnType<typeof getPresetDates>) =>
+        dates,
+    ],
+    compute,
+  );
+  return (state: RootState) => select(selectUserState(state), getPresetDates());
+};
 
 export const selectLoaded = createSelector(
   selectUserState,
@@ -22,13 +33,11 @@ export const selectUser = createSelector(
   selectUserState,
   (state) => state.user,
 );
-export const selectIntervalDetail = createSelector(
-  [selectUserState, selectPresetDates],
-  (state) => fromReduxIntervalDetail(state.intervalDetail),
+export const selectIntervalDetail = withPresetDates((state) =>
+  fromReduxIntervalDetail(state.intervalDetail),
 );
 
-export const selectRawIntervalDetail = createSelector(
-  [selectUserState, selectPresetDates],
+export const selectRawIntervalDetail = withPresetDates(
   (state): RawIntervalDetail =>
     getRawIntervalDetail(
       fromReduxIntervalDetail(state.intervalDetail),
@@ -36,8 +45,7 @@ export const selectRawIntervalDetail = createSelector(
     ),
 );
 
-export const selectRawAllInterval = createSelector(
-  [selectUserState, selectPresetDates],
+export const selectRawAllInterval = withPresetDates(
   (state): RawIntervalDetail =>
     getRawIntervalDetail(
       fromReduxIntervalDetail({ type: "userbased", index: 0 }),
