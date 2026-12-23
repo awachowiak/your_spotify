@@ -10,6 +10,30 @@ permissions:
   contents: read
 
 jobs:
+  # Fails too when a new vulnerability gets known, whatever the change: not
+  # meant to be required for merging
+  image-scan:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [server, client]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build the production image
+        run: docker build --file Dockerfile.${{ matrix.app }}.production --tag scanned .
+
+      - name: Look for known vulnerabilities
+        run: |
+          docker save --output image.tar scanned
+          docker run --rm --volume "$PWD/image.tar:/image.tar:ro" \
+            ghcr.io/google/osv-scanner:v2.8.1 scan image --archive /image.tar
+
   checks:
 
     runs-on: ubuntu-latest
