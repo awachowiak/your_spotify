@@ -22,6 +22,9 @@ import { checkLogged } from "../../services/redux/modules/user/thunk";
 import { intervalDetailToRedux } from "../../services/redux/modules/user/utils";
 import { useAppDispatch } from "../../services/redux/tools";
 
+// How often a visible page checks if the preset dates are a minute old
+const REFRESH_CHECK_MS = 20 * 1000;
+
 const GLOBAL_PREFIX = "g";
 const INTERVAL_FIELDS = ["type", "start", "end", "name"].map(
   (field) => `${GLOBAL_PREFIX}${field}`,
@@ -72,15 +75,12 @@ export default function Wrapper() {
   }, [intervalDetail, pathname, setQuery]);
 
   useEffect(() => {
-    // A custom range does not move with the current time
-    if (intervalDetail.type === "custom") {
-      return undefined;
-    }
-    // Nothing asks for the preset dates while a tab sits in the background.
-    // Setting the same interval again when it is shown makes the stats read
-    // them, and fetch again if they were recomputed in the meantime.
+    // Nothing asks for the preset dates while a page is only looked at or its
+    // tab sits in the background. Setting the same interval again makes the
+    // stats read them, and fetch again if they were recomputed: new listens
+    // show up without a reload.
     let seenPresetDates = getPresetDates();
-    const onVisibilityChange = () => {
+    const refresh = () => {
       if (document.visibilityState !== "visible") {
         return;
       }
@@ -91,9 +91,12 @@ export default function Wrapper() {
       seenPresetDates = presetDates;
       dispatch(setDataInterval(intervalDetailToRedux(intervalDetail)));
     };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+    const timer = setInterval(refresh, REFRESH_CHECK_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [dispatch, intervalDetail]);
 
   useEffect(() => {

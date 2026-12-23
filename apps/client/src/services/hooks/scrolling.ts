@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 
 import { DEFAULT_ITEMS_TO_LOAD } from "../apis/api";
 import { Interval } from "../intervals";
+import { isRefresh } from "../refresh";
 
 // react-infinite-scroll-component v7 watches a sentinel with an
 // IntersectionObserver whose rootMargin is (1 - scrollThreshold) of the
@@ -16,6 +17,9 @@ const SENTINEL_BAND = 0.2; // = 1 - InfiniteScroll's default scrollThreshold
 // few times with a growing delay, then stop and leave it to a user gesture.
 const MAX_AUTO_RETRIES = 3;
 const RETRY_DELAY_MS = 1000;
+
+// A list scrolled further down is not refreshed: too many requests
+const MAX_PAGES_REFRESHED = 10;
 
 function isSentinelClear() {
   if (typeof window === "undefined" || typeof document === "undefined") {
@@ -39,6 +43,8 @@ export function useInfiniteScroll<T>(
   resetKey?: string,
 ) {
   const [items, setItems] = useState<T[]>([]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const [hasMore, setHasMore] = useState(true);
   const [autoFillCycle, setAutoFillCycle] = useState(0);
   const [failedFetches, setFailedFetches] = useState(0);
@@ -47,6 +53,17 @@ export function useInfiniteScroll<T>(
   const isFetchingRef = useRef(false);
   const generationRef = useRef(0);
   const fetchedCountRef = useRef(0);
+  // What the shown items were loaded for: the next pages have to continue it,
+  // although the period ends later by now
+  const loadedRef = useRef<Interval | null>(null);
+  // The last one asked for, also when a refresh was skipped or failed
+  const askedRef = useRef<unknown[]>([]);
+  // Changes with the items, so a refresh can tell that it is outdated
+  const versionRef = useRef(0);
+  // True while the rows must not move, for example while some are selected
+  const holdRef = useRef(false);
+  // Changes when the list starts again, not when it is refreshed
+  const [listId, setListId] = useState(0);
 
   ref.current = async (isNew = false) => {
     if (!hasMore && !isNew) return;
@@ -54,10 +71,11 @@ export function useInfiniteScroll<T>(
 
     const generation = generationRef.current;
     isFetchingRef.current = true;
+    const period = (!isNew && loadedRef.current) || interval;
     try {
       const result = await call(
-        interval.start,
-        interval.end,
+        period.start,
+        period.end,
         DEFAULT_ITEMS_TO_LOAD,
         isNew ? 0 : fetchedCountRef.current,
       );
@@ -67,6 +85,10 @@ export function useInfiniteScroll<T>(
 
       const filteredData = filter ? result.data.filter(filter) : result.data;
 
+      if (isNew) {
+        loadedRef.current = interval;
+      }
+      versionRef.current += 1;
       fetchedCountRef.current = isNew
         ? result.data.length
         : fetchedCountRef.current + result.data.length;
@@ -99,11 +121,72 @@ export function useInfiniteScroll<T>(
     void ref.current(force);
   };
 
+  // The same period a minute later: the rows stay, and only change once the
+  // answer differs from them
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  refreshRef.current = async () => {
+    const pages = Math.max(
+      1,
+      Math.ceil(fetchedCountRef.current / DEFAULT_ITEMS_TO_LOAD),
+    );
+    if (
+      holdRef.current ||
+      isFetchingRef.current ||
+      pages > MAX_PAGES_REFRESHED
+    ) {
+      return;
+    }
+    const version = versionRef.current;
+    const page = (i: number) =>
+      call(
+        interval.start,
+        interval.end,
+        DEFAULT_ITEMS_TO_LOAD,
+        i * DEFAULT_ITEMS_TO_LOAD,
+      );
+    const keep = (data: T[]) => (filter ? data.filter(filter) : data);
+    const first = await page(0);
+    const shown = keep(first.data);
+    if (
+      JSON.stringify(shown) ===
+      JSON.stringify(
+        pages > 1 ? itemsRef.current.slice(0, shown.length) : itemsRef.current,
+      )
+    ) {
+      return;
+    }
+    const others = await Promise.all(
+      Array.from({ length: pages - 1 }, (_, i) => page(i + 1)),
+    );
+    // Another page, a removed row or another period came first
+    if (version !== versionRef.current || holdRef.current) {
+      return;
+    }
+    const all = [first, ...others].flatMap(({ data }) => data);
+    versionRef.current += 1;
+    loadedRef.current = interval;
+    fetchedCountRef.current = all.length;
+    setItems(keep(all));
+    setHasMore(all.length === pages * DEFAULT_ITEMS_TO_LOAD);
+  };
+
   useEffect(() => {
+    const asked = [interval.start, interval.end, resetKey];
+    const refreshes = isRefresh(askedRef.current, asked);
+    askedRef.current = asked;
+    if (loadedRef.current && refreshes) {
+      // The next minute tries again
+      refreshRef.current().catch(console.error);
+      return undefined;
+    }
+
     generationRef.current += 1;
+    versionRef.current += 1;
     isFetchingRef.current = false;
     fetchedCountRef.current = 0;
+    loadedRef.current = null;
 
+    setListId((prev) => prev + 1);
     setHasMore(true);
     setItems([]);
     setAutoFillCycle(0);
@@ -136,6 +219,7 @@ export function useInfiniteScroll<T>(
   // For rows removed from (shift < 0) or put back into the server's list: the
   // next page starts that many rows earlier or later
   const updateItems = (update: (items: T[]) => T[], shift: number) => {
+    versionRef.current += 1;
     fetchedCountRef.current = Math.max(0, fetchedCountRef.current + shift);
     setItems(update);
   };
@@ -143,6 +227,7 @@ export function useInfiniteScroll<T>(
   // Empties the list when the whole server-side collection was cleared
   const clear = () => {
     generationRef.current += 1;
+    versionRef.current += 1;
     isFetchingRef.current = false;
     fetchedCountRef.current = 0;
     setItems([]);
@@ -159,5 +244,7 @@ export function useInfiniteScroll<T>(
     updateItems,
     clear,
     dataLength: items.length + failedFetches,
+    listId,
+    holdRef,
   };
 }

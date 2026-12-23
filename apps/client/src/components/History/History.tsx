@@ -46,41 +46,39 @@ export default function History({
   const dispatch = useDispatch();
   const isGuest = useIsGuest();
   const listInterval = item || !followInterval ? allInterval : interval;
-  const { items, hasMore, onNext, updateItems, dataLength } = useInfiniteScroll(
-    listInterval,
-    // An item's listens are not cut to a range: firstListenedAt, where the
-    // all-time range starts, is not included by the server
-    item
-      ? (_start, _end, nb, offset) =>
-          api.getTracks(
-            undefined,
-            undefined,
-            nb,
-            offset,
-            item.type,
-            item.id,
-            item.month,
-          )
-      : api.getTracks,
-  );
+  const { items, hasMore, onNext, updateItems, dataLength, listId, holdRef } =
+    useInfiniteScroll(
+      listInterval,
+      // An item's listens are not cut to a range: firstListenedAt, where the
+      // all-time range starts, is not included by the server
+      item
+        ? (_start, _end, nb, offset) =>
+            api.getTracks(
+              undefined,
+              undefined,
+              nb,
+              offset,
+              item.type,
+              item.id,
+              item.month,
+            )
+        : api.getTracks,
+    );
 
   const handleSetFollowInterval = (value: boolean) => {
     setFollowInterval(value);
   };
 
   const { anchor, selectedTracks, setAnchor, setSelectedTracks, uniqSongIds } =
-    useSelectTracks({
-      tracks: items,
-      listKey: `${listInterval.start.getTime()}-${listInterval.end.getTime()}`,
-    });
+    useSelectTracks({ tracks: items, listKey: listId, holdRef });
 
   // The last removed listens, for Undo; kept while the message closes. Undo
   // puts them back into the list they were removed from, so the message is
   // hidden once the list shows another period.
   const [removed, setRemoved] = useState<{
     listens: TrackInfoWithFullArtistAlbum[];
-    from: typeof listInterval;
-  }>({ listens: [], from: listInterval });
+    from: number;
+  }>({ listens: [], from: listId });
   const [undoOpen, setUndoOpen] = useState(false);
 
   const remove = async (listens: TrackInfoWithFullArtistAlbum[]) => {
@@ -102,7 +100,7 @@ export default function History({
       -listens.length,
     );
     setSelectedTracks([]);
-    setRemoved({ listens, from: listInterval });
+    setRemoved({ listens, from: listId });
     setUndoOpen(true);
   };
 
@@ -190,7 +188,7 @@ export default function History({
         onRemove={() => void remove(selectedListens)}
       />
       <Snackbar
-        open={undoOpen && removed.from === listInterval}
+        open={undoOpen && removed.from === listId}
         autoHideDuration={6000}
         onClose={(_, reason) => reason !== "clickaway" && setUndoOpen(false)}
         anchorOrigin={{ horizontal: "center", vertical: "top" }}>
