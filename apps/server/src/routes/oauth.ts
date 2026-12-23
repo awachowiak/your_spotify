@@ -15,6 +15,7 @@ import { SpotifyReauthRequiredError } from "../tools/errors/Spotify";
 import { logger } from "../tools/logger";
 import {
   logged,
+  offlineDevId,
   storeSessionCookie,
   needsSecureCookies,
   validate,
@@ -31,13 +32,13 @@ const spotifyCallbackOAuthCookie = z.object({ state: z.string() });
 type OAuthCookie = z.infer<typeof spotifyCallbackOAuthCookie>;
 
 router.get("/spotify", async (req, res) => {
-  const isOffline = get("OFFLINE_DEV_ID");
-  if (isOffline) {
+  const offlineId = offlineDevId(get("NODE_ENV"), get("OFFLINE_DEV_ID"));
+  if (offlineId) {
     const privateData = await getPrivateData();
     if (!privateData?.jwtPrivateKey) {
       throw new Error("No private data found, cannot sign JWT");
     }
-    storeSessionCookie(req, res, isOffline, privateData.jwtPrivateKey);
+    storeSessionCookie(req, res, offlineId, privateData.jwtPrivateKey);
     res.status(204).end();
     return;
   }

@@ -71,6 +71,13 @@ export const needsRenewal = (
 export const needsSecureCookies = (req: Request) =>
   req.secure || new URL(get("API_ENDPOINT")).protocol === "https:";
 
+// OFFLINE_DEV_ID lets anyone in without Spotify, so it must do nothing on a
+// real server, whatever its settings
+export const offlineDevId = (
+  nodeEnv: string | undefined,
+  id: string | undefined,
+) => (nodeEnv === "development" ? id : undefined);
+
 // The cookie gets an expiry date matching the token. Without one the browser
 // drops it when it closes, which sent everyone back through Spotify, and
 // during a Spotify ban locked them out of stats that only need the database.
