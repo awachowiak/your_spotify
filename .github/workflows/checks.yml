@@ -37,6 +37,7 @@ jobs:
           pnpm lint
           pnpm typecheck
           pnpm test
+          pnpm test:db
           pnpm build
 
       - name: Client
@@ -46,3 +47,38 @@ jobs:
           pnpm typecheck
           pnpm test
           pnpm build
+
+  browser-tests:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Uses the version from packageManager in package.json
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Builds the production images and starts them with MongoDB and a fake
+      # Spotify, then clicks through them in the Chrome of the runner
+      - name: Browser tests
+        working-directory: apps/e2e
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm e2e
+
+      # Only made up data in there
+      - name: Show the log of the containers
+        if: failure()
+        run: tail -n 200 apps/e2e/test-results/docker.log

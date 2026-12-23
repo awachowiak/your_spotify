@@ -32,7 +32,7 @@ export const latePlaysNote = (playedAt: Date[], now: number) => {
 };
 
 // Returns when the newest listen Spotify gave back was played, 0 if none
-const loop = async (user: User) => {
+export const pollUser = async (user: User) => {
   logger.debug(`[${user.username}]: refreshing...`);
 
   // No early return on a missing access token: checkToken either refreshes it
@@ -140,7 +140,7 @@ export const dbLoop = async () => {
           }
           try {
             const lastPlayedAt = await requestSource.run("polling", () =>
-              loop(us),
+              pollUser(us),
             );
             const idle = Date.now() - lastPlayedAt >= ACTIVE_MS;
             nextPollAt.set(userId, idle ? Date.now() + IDLE_WAIT_MS : 0);

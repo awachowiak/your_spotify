@@ -37,7 +37,10 @@ Before opening a pull request, run these in each app you changed (`apps/server`,
 pnpm lint       # pnpm lint:fix fixes most issues
 pnpm typecheck
 pnpm test
+pnpm test:db    # server only, starts MongoDB in Docker
 ```
+
+`pnpm e2e` in `apps/e2e` clicks through the production images in your installed Chrome, with a fake Spotify. Run it when you change the login, a page or the Docker setup.
 
 CI runs the same checks plus a build, and they must pass before merging. New logic should come with tests; see the Tests section in AGENTS.md.
 

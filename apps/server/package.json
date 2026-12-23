@@ -11,7 +11,9 @@
     "lint": "oxlint -c ../dev/.oxlintrc.json . && oxfmt -c ../dev/.oxfmtrc.json --check .",
     "lint:fix": "oxlint -c ../dev/.oxlintrc.json --fix . && oxfmt -c ../dev/.oxfmtrc.json .",
     "test": "vitest run",
-    "coverage": "vitest run --coverage"
+    "test:db": "vitest run --mode db",
+    "coverage": "vitest run --coverage",
+    "coverage:db": "vitest run --mode db --coverage"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

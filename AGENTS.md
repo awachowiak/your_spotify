@@ -8,18 +8,21 @@ Keep this file about current behaviour, not history.
 
 ## Commands
 
-pnpm workspace: `apps/server`, `apps/client`, and `apps/dev` (only the shared oxlint/oxfmt config). Shared dev-dependency versions live under `catalog:` in `pnpm-workspace.yaml`; the pnpm version is pinned by `packageManager` in the root `package.json`. CI uses Node 24.
+pnpm workspace: `apps/server`, `apps/client`, `apps/e2e` (browser tests), and `apps/dev` (only the shared oxlint/oxfmt config). Shared dev-dependency versions live under `catalog:` in `pnpm-workspace.yaml`; the pnpm version is pinned by `packageManager` in the root `package.json`. CI uses Node 24.
 
 Run in `apps/server` or `apps/client`:
 
 - `pnpm lint` / `pnpm lint:fix`: oxlint + oxfmt
 - `pnpm typecheck`
 - `pnpm test`: Vitest, once (`pnpm vitest` to watch; `pnpm test` in the root runs both apps). `pnpm coverage` writes `coverage/` (not committed).
+- `pnpm test:db` (server): tests against a real MongoDB in Docker
 - `pnpm build`: rsbuild production build
 - `pnpm dev` (server) / `pnpm start` (client): dev server
 - `pnpm migrate` (server, after a build): runs pending migrations
 
-`.github/workflows/checks.yml` runs lint, typecheck, test and build for both apps; its `checks` job is required for merging.
+Run in `apps/e2e`: `pnpm e2e` builds the production images and tests them in the installed Chrome (`lint` and `typecheck` as above). `E2E_SERVER_IMAGE` and `E2E_CLIENT_IMAGE` test images that exist already.
+
+`.github/workflows/checks.yml` runs lint, typecheck, test and build for both apps and the database tests; its `checks` job is required for merging. Its `browser-tests` job builds the production images and runs `pnpm e2e` on them.
 
 Full stack: `./dev.sh` starts the dev compose (mongo 27017, server 8080, client 3000) with your local `docker-compose-personal.yml` on top (see CONTRIBUTING.md); `./prod.sh` does the same with the production compose.
 
@@ -28,6 +31,8 @@ Production images: the server is plain Alpine with only the `node` binary (no np
 ## Tests
 
 - `*.test.ts` files sit next to the code. They test logic only: no database, no real network, no React rendering.
+- `*.db.test.ts` files (server, `pnpm test:db`, needs Docker) test queries, routes and jobs against a real MongoDB, each on 4.4 and on 8. Every file gets its own database and a fake Spotify instead of the network (`src/testing/`): set `spotify.state`, call the app with `callApi`, look at the answer and the database. A Spotify block lasts until the end of the file, so its test comes last.
+- `apps/e2e` (`pnpm e2e`, needs Docker and Chrome) clicks through the production images with Playwright and the same fake Spotify. A few flows only; every test also fails on errors in the browser console. New Spotify requests need an answer in `apps/server/src/testing/fakeSpotify.ts`, which plain Node runs too: type imports only.
 - Keep "functional core, imperative shell": decisions and maths go in pure functions that take and return plain data; queries, routes, loops and React code only call them. A pure function can stay in the file that uses it (the server's Vitest config sets dummy env values, so any server module can be imported); it gets its own module when other files share it.
 - Use `toStrictEqual` for structures (`toEqual` lets `{ a: undefined }` pass for `{}`) and matchers that print values (`toHaveLength`, `toBeLessThanOrEqual`) instead of `expect(cond).toBe(true)`.
 - Both Vitest configs undo `vi.stubGlobal` and `vi.spyOn` before each test, so an `afterAll` still sees the last test's stubs. Reset module-level state (such as `apiCache`'s `cache`) in a `beforeEach`.
