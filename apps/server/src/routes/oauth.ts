@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { Types } from "mongoose";
 import { z } from "zod";
 
 import {
@@ -37,7 +38,16 @@ router.get("/spotify", async (req, res) => {
     if (!privateData?.jwtPrivateKey) {
       throw new Error("No private data found, cannot sign JWT");
     }
-    storeSessionCookie(req, res, isOffline, privateData.jwtPrivateKey);
+    const user = await getUserFromField(
+      "_id",
+      new Types.ObjectId(isOffline),
+      false,
+    );
+    if (!user) {
+      res.status(404).end();
+      return;
+    }
+    storeSessionCookie(req, res, user, privateData.jwtPrivateKey);
     res.status(204).end();
     return;
   }
@@ -104,12 +114,7 @@ router.get("/spotify/callback", withGlobalPreferences, async (req, res) => {
     if (!privateData?.jwtPrivateKey) {
       throw new Error("No private data found, cannot sign JWT");
     }
-    storeSessionCookie(
-      req,
-      res,
-      user._id.toString(),
-      privateData.jwtPrivateKey,
-    );
+    storeSessionCookie(req, res, user, privateData.jwtPrivateKey);
     logger.info(`[${user.username}]: logged in`);
   } catch (e) {
     logger.error("Login failed", e);

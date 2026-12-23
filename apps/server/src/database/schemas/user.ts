@@ -13,6 +13,8 @@ export interface User {
   refreshToken: string | null;
   spotifyAuthDate?: Date;
   spotifyReauthRequired?: boolean;
+  // Raised to end every session signed before, missing means 0
+  sessionVersion?: number;
   settings: {
     historyLine: boolean;
     preferredStatsPeriod: string;
@@ -41,6 +43,7 @@ export const UserSchema = new Schema<User>(
     refreshToken: { type: String, default: null },
     spotifyAuthDate: { type: Date },
     spotifyReauthRequired: { type: Boolean },
+    sessionVersion: { type: Number },
     settings: {
       historyLine: { type: Boolean, default: true },
       preferredStatsPeriod: { type: String, default: "day" },

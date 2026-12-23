@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import {
   changeSetting,
+  endSessions,
   getAllAdmins,
   getAllUsers,
   getUserFromField,
@@ -13,6 +14,7 @@ import {
   setUserPublicToken,
   storeInUser,
 } from "../database";
+import { getPrivateData } from "../database/queries/privateData";
 import { playedChristmasMusic } from "../database/queries/story";
 import { GithubAPI } from "../tools/apis/githubApi";
 import { spotifyHttpClientFactory } from "../tools/apis/queuedHttpClient.providers";
@@ -22,6 +24,7 @@ import {
   isLoggedOrGuest,
   logged,
   optionalLoggedOrGuest,
+  storeSessionCookie,
   validate,
 } from "../tools/middleware";
 import { LoggedRequest, OptionalLoggedRequest } from "../tools/types";
@@ -38,6 +41,19 @@ router.get("/", (_, res) => {
 router.post("/logout", async (_, res) => {
   res.clearCookie("token");
   res.status(200).end();
+});
+
+// This device stays logged in, with a session of the new version
+router.post("/logout-others", logged, async (req, res) => {
+  const { user } = req as LoggedRequest;
+  const [updated, privateData] = await Promise.all([
+    endSessions(user._id),
+    getPrivateData(),
+  ]);
+  if (updated && privateData?.jwtPrivateKey) {
+    storeSessionCookie(req, res, updated, privateData.jwtPrivateKey);
+  }
+  res.status(204).end();
 });
 
 const settingsSchema = z.object({

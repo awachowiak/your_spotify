@@ -26,6 +26,7 @@ import MergeDuplicates from "./MergeDuplicates";
 import PublicToken from "./PublicToken";
 import RelogToSpotify from "./RelogToSpotify";
 import RemovedListens from "./RemovedListens";
+import Sessions from "./Sessions";
 import SpotifyAccountInfos from "./SpotifyAccountInfos";
 import SpotifyUsage from "./SpotifyUsage";
 import { StatMeasurement } from "./StatMeasurement";
@@ -104,6 +105,7 @@ export default function Settings() {
                   )}
                   <DarkMode />
                   {!isPublic && <RelogToSpotify />}
+                  {!isPublic && <Sessions />}
                   {!sme && !isPublic && <PublicToken />}
                 </div>
                 {!isPublic && (

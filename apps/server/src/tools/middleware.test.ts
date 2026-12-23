@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { needsRenewal } from "./middleware";
+import { isCurrentSession, needsRenewal } from "./middleware";
 
 // A 30-day session issued at 0, in seconds
 const DAY = 24 * 60 * 60;
@@ -18,4 +18,13 @@ test("a token without issue or expiry time is never renewed", () => {
   expect(needsRenewal({ exp: session.exp }, at(29))).toBe(false);
   expect(needsRenewal({ iat: session.iat }, at(29))).toBe(false);
   expect(needsRenewal({}, at(29))).toBe(false);
+});
+
+test("a session ends when the user's version is raised", () => {
+  expect(isCurrentSession({ version: 1 }, { sessionVersion: 1 })).toBe(true);
+  expect(isCurrentSession({ version: 0 }, { sessionVersion: 1 })).toBe(false);
+  // From before versions existed
+  expect(isCurrentSession({}, {})).toBe(true);
+  expect(isCurrentSession({ version: 0 }, {})).toBe(true);
+  expect(isCurrentSession({}, { sessionVersion: 1 })).toBe(false);
 });

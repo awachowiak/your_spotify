@@ -8,6 +8,7 @@ import { z } from "zod";
 import { getUserFromField, getGlobalPreferences } from "../database";
 import { getUserImporterState } from "../database/queries/importer";
 import { getPrivateData } from "../database/queries/privateData";
+import type { User } from "../database/schemas/user";
 import { SpotifyAPI } from "./apis/spotifyApi";
 import { get, getWithDefault } from "./env";
 import { YourSpotifyError } from "./errors/error";
@@ -71,18 +72,29 @@ export const needsRenewal = (
 export const needsSecureCookies = (req: Request) =>
   req.secure || new URL(get("API_ENDPOINT")).protocol === "https:";
 
+type SessionUser = Pick<User, "_id" | "sessionVersion">;
+
+// Sessions from before versions existed have none and count as 0, so nobody is
+// logged out by the update
+export const isCurrentSession = (
+  { version = 0 }: { version?: number },
+  { sessionVersion = 0 }: Pick<User, "sessionVersion">,
+) => version === sessionVersion;
+
 // The cookie gets an expiry date matching the token. Without one the browser
 // drops it when it closes, which sent everyone back through Spotify, and
 // during a Spotify ban locked them out of stats that only need the database.
 export function storeSessionCookie(
   req: Request,
   res: Response,
-  userId: string,
+  user: SessionUser,
   jwtPrivateKey: string,
 ) {
-  const token = sign({ userId }, jwtPrivateKey, {
-    expiresIn: getWithDefault("COOKIE_VALIDITY_MS", "30d") as `${number}`,
-  });
+  const token = sign(
+    { userId: user._id.toString(), version: user.sessionVersion ?? 0 },
+    jwtPrivateKey,
+    { expiresIn: getWithDefault("COOKIE_VALIDITY_MS", "30d") as `${number}` },
+  );
   const { exp } = decode(token) as { exp: number };
   res.cookie("token", token, {
     sameSite: "strict",
@@ -119,6 +131,7 @@ const baselogged = async (
     }
     const jwtUser = verify(auth, privateData.jwtPrivateKey) as {
       userId: string;
+      version?: number;
       iat?: number;
       exp?: number;
     };
@@ -133,11 +146,11 @@ const baselogged = async (
       false,
     );
 
-    if (!user) {
+    if (!user || !isCurrentSession(jwtUser, user)) {
       return null;
     }
     if (needsRenewal(jwtUser)) {
-      storeSessionCookie(req, res, jwtUser.userId, privateData.jwtPrivateKey);
+      storeSessionCookie(req, res, user, privateData.jwtPrivateKey);
     }
     return user;
   } catch {
