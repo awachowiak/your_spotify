@@ -16,3 +16,6 @@ your_spotify_db
 
 # Test coverage reports (pnpm coverage)
 coverage/
+
+# Logs and traces of the browser tests (pnpm e2e)
+test-results/

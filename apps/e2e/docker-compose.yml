@@ -1,0 +1,69 @@
+# The app as people run it, with a fake Spotify. Started by pnpm e2e, which
+# builds the images unless E2E_SERVER_IMAGE and E2E_CLIENT_IMAGE name others (E2E_PLATFORM
+# if they are for another processor).
+name: your_spotify_e2e
+
+services:
+  spotify:
+    image: ${E2E_SERVER_IMAGE:-your_spotify_e2e_server}
+    platform: ${E2E_PLATFORM:-}
+    pull_policy: never
+    init: true
+    entrypoint: ["node", "/repo/apps/e2e/fake/server.ts"]
+    volumes:
+      - ./fake:/repo/apps/e2e/fake:ro
+      - ../server/src/testing:/repo/apps/server/src/testing:ro
+    ports:
+      - "127.0.0.1:9180:9180"
+      # The server's
+      - "127.0.0.1:8180:8080"
+    healthcheck: &healthcheck
+      test: wget -q --spider http://127.0.0.1:9180/state
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  mongo:
+    image: mongo:8
+    tmpfs: /data/db
+
+  server:
+    image: ${E2E_SERVER_IMAGE:-your_spotify_e2e_server}
+    platform: ${E2E_PLATFORM:-}
+    pull_policy: never
+    init: true
+    # The tests restart the server. With a network of its own that changes the
+    # network interfaces of a Linux machine, and Chrome then drops its requests.
+    network_mode: service:spotify
+    depends_on:
+      mongo:
+        condition: service_started
+      spotify:
+        condition: service_healthy
+    environment:
+      API_ENDPOINT: http://127.0.0.1:8180
+      CLIENT_ENDPOINT: http://127.0.0.1:3100
+      SPOTIFY_PUBLIC: test
+      SPOTIFY_SECRET: test
+      SPOTIFY_API_DELAY_MS: 0
+      TIMEZONE: Europe/Warsaw
+      # Sends every request to the fake Spotify
+      NODE_OPTIONS: --import=/fake/redirect.mjs
+    volumes:
+      - ./fake:/fake:ro
+    healthcheck:
+      <<: *healthcheck
+      test: wget -q --spider http://127.0.0.1:8080/
+
+  web:
+    image: ${E2E_CLIENT_IMAGE:-your_spotify_e2e_client}
+    platform: ${E2E_PLATFORM:-}
+    pull_policy: never
+    init: true
+    environment:
+      API_ENDPOINT: http://127.0.0.1:8180
+    ports:
+      - "127.0.0.1:3100:3000"
+    healthcheck:
+      <<: *healthcheck
+      test: wget -q --spider http://127.0.0.1:3000/
