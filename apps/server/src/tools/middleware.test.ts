@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { needsRenewal } from "./middleware";
+import { needsRenewal, offlineDevId } from "./middleware";
 
 // A 30-day session issued at 0, in seconds
 const DAY = 24 * 60 * 60;
@@ -18,4 +18,11 @@ test("a token without issue or expiry time is never renewed", () => {
   expect(needsRenewal({ exp: session.exp }, at(29))).toBe(false);
   expect(needsRenewal({ iat: session.iat }, at(29))).toBe(false);
   expect(needsRenewal({}, at(29))).toBe(false);
+});
+
+test("the login without Spotify only works in development", () => {
+  expect(offlineDevId("development", "id")).toBe("id");
+  expect(offlineDevId("production", "id")).toBeUndefined();
+  expect(offlineDevId(undefined, "id")).toBeUndefined();
+  expect(offlineDevId("development", undefined)).toBeUndefined();
 });
