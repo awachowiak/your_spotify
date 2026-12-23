@@ -56,7 +56,7 @@ export class Spotify implements Provider {
     const { data } = await this.client.post<TokenResponse>(
       "https://accounts.spotify.com/api/token",
       {
-        params: {
+        form: {
           grant_type: "authorization_code",
           code,
           redirect_uri: this.redirectUri,
@@ -64,7 +64,6 @@ export class Spotify implements Provider {
           client_secret: this.clientSecret,
           state,
         },
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
       },
     );
 
@@ -75,9 +74,8 @@ export class Spotify implements Provider {
     const { data } = await this.client.post<TokenResponse>(
       "https://accounts.spotify.com/api/token",
       {
-        params: { grant_type: "refresh_token", refresh_token: refresh },
+        form: { grant_type: "refresh_token", refresh_token: refresh },
         headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
           Authorization: `Basic ${Buffer.from(
             `${this.clientId}:${this.clientSecret}`,
           ).toString("base64")}`,
