@@ -212,6 +212,13 @@ body {
   scrollbar-color: var(--line) transparent;
 }
 
+/* Always keeps the room for the scrollbar: without it the page jumps sideways
+   whenever a list loads again. Not scrollbar-gutter, which MUI doesn't know:
+   the page would jump when a menu or dialog opens. */
+html {
+  overflow-y: scroll;
+}
+
 .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
