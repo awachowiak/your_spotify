@@ -48,6 +48,14 @@ export const createUser = (
     },
   });
 
+// Ends the user's sessions on every device
+export const endSessions = (_id: Types.ObjectId) =>
+  UserModel.findOneAndUpdate(
+    { _id },
+    { $inc: { sessionVersion: 1 } },
+    { returnDocument: "after", projection: { _id: 1, sessionVersion: 1 } },
+  ).lean<Pick<User, "_id" | "sessionVersion">>();
+
 export const storeInUser = <F extends keyof User>(
   field: F,
   value: User[F],

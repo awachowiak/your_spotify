@@ -512,6 +512,7 @@ export const api = {
 
   version: () => get<{ update: boolean; version: string }>("/version"),
   logout: () => axios.post("/logout"),
+  logoutOthers: () => axios.post("/logout-others"),
 
   me: () =>
     get<
