@@ -115,6 +115,17 @@ describe("the numbers are right", () => {
     ]);
   });
 
+  test("plays of a period of several days", async () => {
+    expect(await get(`/spotify/listened_to?${PERIOD}`)).toStrictEqual({
+      count: 6,
+    });
+    expect(
+      await get(
+        "/spotify/listened_to?start=2025-01-01T00:00:00Z&end=2025-02-01T00:00:00Z",
+      ),
+    ).toStrictEqual({ count: 0 });
+  });
+
   test("ranks of a song and an artist", async () => {
     expect(await get(`/track/${songId(4)}/rank`)).toMatchObject({ index: 1 });
     expect(await get(`/artist/${artistId(1)}/rank`)).toMatchObject({
