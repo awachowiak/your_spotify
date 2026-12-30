@@ -1,7 +1,7 @@
 import { ArtistModel } from "../database/Models";
 import { DAY_MS } from "./date";
 import { logger } from "./logger";
-import { wait } from "./misc";
+import { errorReason, wait } from "./misc";
 import { Version } from "./version";
 
 // Spotify returns empty genres to development mode apps, so they are taken
@@ -11,12 +11,22 @@ import { Version } from "./version";
 const API = "https://musicbrainz.org/ws/2";
 const REQUEST_INTERVAL_MS = 1100;
 const REQUEST_TIMEOUT_MS = 30_000;
+// MusicBrainz refuses requests from anyone while it is overloaded, which can
+// be most of them, so one refusal says little about the next try
+const MAX_TRIES = 8;
+const FIRST_RETRY_MS = 5000;
+const MAX_RETRY_MS = 60_000;
 const BATCH = 30;
 const IDLE_MS = 10 * 60 * 1000;
 const RETRY_EMPTY_AFTER_MS = 30 * DAY_MS;
 const MAX_GENRES = 6;
 
-async function request<T>(path: string): Promise<T | null> {
+// Longer after each failed try, and at random so that clients spread out
+const retryWaitMs = (failedTries: number) =>
+  Math.min(FIRST_RETRY_MS * 2 ** (failedTries - 1), MAX_RETRY_MS) *
+  (0.5 + Math.random() / 2);
+
+async function tryRequest<T>(path: string): Promise<T | null> {
   const response = await fetch(`${API}${path}`, {
     headers: {
       "User-Agent": `YourSpotify/${Version.thisOne().toString()} ( https://github.com/TheTastyHanuta/your_spotify )`,
@@ -25,9 +35,8 @@ async function request<T>(path: string): Promise<T | null> {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   await wait(REQUEST_INTERVAL_MS);
-  // Pause the loop when MusicBrainz is down or rate limits. Any other client
-  // error (unknown or malformed id) means not found, so a bad artist cannot
-  // block the loop.
+  // Worth another try. Any other client error (unknown or malformed id) means
+  // not found, so a bad artist cannot block the loop.
   if (response.status === 429 || response.status >= 500) {
     throw new Error(`MusicBrainz answered ${response.status}`);
   }
@@ -37,10 +46,24 @@ async function request<T>(path: string): Promise<T | null> {
   return (await response.json()) as T;
 }
 
+// Throws when MusicBrainz fails every try, which pauses the loop
+async function request<T>(path: string): Promise<T | null> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await tryRequest<T>(path);
+    } catch (error) {
+      if (tries === MAX_TRIES) {
+        throw error;
+      }
+      await wait(retryWaitMs(tries));
+    }
+  }
+}
+
 // MusicBrainz finds artists by their Spotify link. Matching tracks by ISRC
 // instead was tried: on a real library it found nearly no artist with genres
 // that the link did not, since MusicBrainz has no genres for them anyway.
-async function fetchGenres(spotifyId: string) {
+export async function fetchGenres(spotifyId: string) {
   const url = await request<{ relations?: { artist?: { id: string } }[] }>(
     `/url?resource=${encodeURIComponent(`https://open.spotify.com/artist/${spotifyId}`)}&inc=artist-rels&fmt=json`,
   );
@@ -98,7 +121,7 @@ export async function genresLoop() {
       }
     } catch (error) {
       logger.warn(
-        `[genres] MusicBrainz lookup paused: ${error instanceof Error ? error.message : error}`,
+        `[genres] MusicBrainz lookup paused after ${MAX_TRIES} tries: ${errorReason(error)}`,
       );
     }
     await wait(IDLE_MS);
